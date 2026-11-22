@@ -1,0 +1,14 @@
+{
+  "name": "Keuangan Keluarga",
+  "short_name": "Keuangan",
+  "description": "Aplikasi pencatatan keuangan pribadi / keluarga",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3b82f6",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

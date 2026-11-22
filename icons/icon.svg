@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192">
+  <title>Keuangan Keluarga</title>
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="192" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="44" fill="url(#bgGrad)"/>
+  <ellipse cx="58" cy="38" rx="74" ry="42" fill="#ffffff" opacity="0.12" transform="rotate(-18 58 38)"/>
+  <rect x="34" y="58" width="124" height="82" rx="16" fill="#ffffff"/>
+  <rect x="34" y="77" width="124" height="17" fill="#1d4ed8" opacity="0.85"/>
+  <rect x="52" y="106" width="28" height="20" rx="4" fill="url(#bgGrad)"/>
+  <circle cx="134" cy="118" r="4" fill="#1d4ed8" opacity="0.5"/>
+</svg>
