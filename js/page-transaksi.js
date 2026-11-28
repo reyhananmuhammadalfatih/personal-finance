@@ -1,14 +1,36 @@
 const PageTransaksi = {
   filterMonth: currentMonthKey(),
 
+  async getQuickTitles() {
+    const txs = await DB.getAll('transactions');
+    const map = {};
+    txs.forEach(t => {
+      if (!t.title || t.type === 'transfer') return;
+      const entry = map[t.title] || { title: t.title, count: 0, date: '', amount: 0, categoryId: null, subCategoryId: null, type: t.type };
+      entry.count++;
+      if (t.date >= entry.date) { entry.date = t.date; entry.amount = t.amount; entry.categoryId = t.categoryId; entry.subCategoryId = t.subCategoryId; entry.type = t.type; }
+      map[t.title] = entry;
+    });
+    return Object.values(map).sort((a, b) => b.count - a.count).slice(0, 8);
+  },
+
   async render(container) {
     const txs = await DB.getAll('transactions');
-    const accounts = await DB.getAll('accounts');
+    const accounts = (await DB.getAll('accounts')).sort((a, b) => a.order - b.order);
     const categories = await DB.getAll('categories');
     const groups = await DB.getAll('budgetGroups');
     const accMap = Object.fromEntries(accounts.map(a => [a.id, a]));
     const catMap = Object.fromEntries(categories.map(c => [c.id, c]));
     const groupMap = Object.fromEntries(groups.map(g => [g.id, g]));
+    const quickTitles = await this.getQuickTitles();
+
+    let totalBalance = 0;
+    const accBalances = {};
+    for (const acc of accounts) {
+      const bal = await PageRekening.computeBalance(acc.id, txs);
+      accBalances[acc.id] = bal;
+      totalBalance += bal;
+    }
 
     const monthTxs = txs.filter(t => monthKeyOf(t.date) === this.filterMonth)
       .sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
@@ -35,9 +57,38 @@ const PageTransaksi = {
         </div>
       </div>
       <div class="summary-row">
-        <div class="summary-card income"><span>Pemasukan</span><strong>${formatMoney(income)}</strong>${deltaBadge(income, prevIncome, 'up')}</div>
-        <div class="summary-card expense"><span>Pengeluaran</span><strong>${formatMoney(expense)}</strong>${deltaBadge(expense, prevExpense, 'down')}</div>
+        ${summaryCardHtml({ icon: '↓', iconBg: 'color-mix(in srgb, var(--income) 18%, transparent)', label: 'Pemasukan', value: formatMoney(income), cls: 'income', delta: deltaBadge(income, prevIncome, 'up') })}
+        ${summaryCardHtml({ icon: '↑', iconBg: 'color-mix(in srgb, var(--expense) 18%, transparent)', label: 'Pengeluaran', value: formatMoney(expense), cls: 'expense', delta: deltaBadge(expense, prevExpense, 'down') })}
       </div>
+
+      ${accounts.length > 0 ? `
+      <div class="section-title-row">
+        <h4 class="section-title" style="margin:4px 0 10px">Rekening · ${formatMoney(totalBalance)}</h4>
+        <button class="link-btn-plain" id="goRekening">Lihat Semua</button>
+      </div>
+      <div class="mini-card-scroll">
+        ${accounts.map(acc => `
+          <div class="mini-card" data-id="${acc.id}" style="background:linear-gradient(135deg, ${acc.color}, color-mix(in srgb, ${acc.color} 55%, #0f172a))">
+            <span class="mini-card-icon">${acc.icon}</span>
+            <strong>${formatMoney(accBalances[acc.id])}</strong>
+            <span class="mini-card-name">${acc.name}</span>
+          </div>`).join('')}
+      </div>` : ''}
+
+      ${quickTitles.length > 0 ? `
+      <h4 class="section-title">Tambah Cepat</h4>
+      <div class="quick-add-scroll">
+        ${quickTitles.map((q, i) => {
+          const cat = catMap[q.categoryId];
+          return `
+          <button type="button" class="quick-add-item" data-idx="${i}">
+            <span class="quick-add-avatar" style="background:${cat ? cat.color : '#94a3b8'}22;color:${cat ? cat.color : '#94a3b8'}">${cat ? cat.icon : '🏷️'}</span>
+            <span class="quick-add-label">${q.title}</span>
+          </button>`;
+        }).join('')}
+      </div>` : ''}
+
+      <h4 class="section-title">Transaksi Terbaru</h4>
       <div class="tx-list">
         ${dateKeys.length === 0 ? `<div class="empty-state"><span class="empty-icon">🧾</span>Belum ada transaksi bulan ini.<br>Tap tombol + untuk menambah.<button class="btn primary small" id="emptyAddBtn">+ Tambah Transaksi</button></div>` : ''}
         ${dateKeys.map(date => `
@@ -51,6 +102,14 @@ const PageTransaksi = {
     container.querySelector('#nextMonth').onclick = () => { this.filterMonth = shiftMonthKey(this.filterMonth, 1); this.render(container); };
     container.querySelectorAll('.tx-row').forEach(row => {
       row.addEventListener('click', () => this.openForm(Number(row.dataset.id)));
+    });
+    const goRekening = container.querySelector('#goRekening');
+    if (goRekening) goRekening.onclick = () => App.navigate('rekening');
+    container.querySelectorAll('.mini-card').forEach(card => {
+      card.addEventListener('click', () => PageRekening.openForm(Number(card.dataset.id)));
+    });
+    container.querySelectorAll('.quick-add-item').forEach(btn => {
+      btn.addEventListener('click', () => this.openForm(null, quickTitles[Number(btn.dataset.idx)]));
     });
     const emptyAddBtn = container.querySelector('#emptyAddBtn');
     if (emptyAddBtn) emptyAddBtn.onclick = () => this.openForm();
@@ -77,7 +136,7 @@ const PageTransaksi = {
       </div>`;
   },
 
-  async openForm(editId = null) {
+  async openForm(editId = null, prefill = null) {
     const accounts = (await DB.getAll('accounts')).sort((a, b) => a.order - b.order);
     const groups = (await DB.getAll('budgetGroups')).sort((a, b) => a.order - b.order);
     const allTx = await DB.getAll('transactions');
@@ -85,19 +144,20 @@ const PageTransaksi = {
     if (editId) editing = await DB.get('transactions', editId);
 
     let categories = await DB.getAll('categories');
-    let catById = editing ? categories.find(c => c.id === editing.categoryId) : null;
+    const refCatId = editing ? editing.categoryId : (prefill ? prefill.categoryId : null);
+    let catById = refCatId ? categories.find(c => c.id === refCatId) : null;
 
     let state = {
-      type: editing ? editing.type : 'expense',
+      type: editing ? editing.type : (prefill ? prefill.type : 'expense'),
       date: editing ? editing.date : todayISO(),
       accountId: editing ? editing.accountId : (accounts[0] ? accounts[0].id : null),
       toAccountId: editing ? editing.toAccountId : null,
-      budgetGroupId: editing && catById ? catById.budgetGroupId : (groups[0] ? groups[0].id : null),
-      categoryId: editing ? editing.categoryId : null,
-      subCategoryId: editing ? editing.subCategoryId : null,
-      title: editing ? (editing.title || '') : '',
+      budgetGroupId: catById ? catById.budgetGroupId : (groups[0] ? groups[0].id : null),
+      categoryId: editing ? editing.categoryId : (prefill ? prefill.categoryId : null),
+      subCategoryId: editing ? editing.subCategoryId : (prefill ? prefill.subCategoryId : null),
+      title: editing ? (editing.title || '') : (prefill ? prefill.title : ''),
       note: editing ? (editing.note || '') : '',
-      amount: editing ? editing.amount : 0,
+      amount: editing ? editing.amount : (prefill ? prefill.amount : 0),
     };
 
     const html = `

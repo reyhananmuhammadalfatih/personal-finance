@@ -34,20 +34,23 @@ const PageRekening = {
         <span>Total Saldo (${accounts.length} rekening)</span>
         <strong>${formatMoney(total)}</strong>
       </div>
-      <div class="account-list">
+      <div class="credit-card-list">
         ${accounts.length === 0 ? `<div class="empty-state"><span class="empty-icon">🏦</span>Belum ada rekening.<br>Tambahkan dompet, bank, atau e-wallet Anda.<button class="btn primary small" id="emptyAddAccountBtn">+ Tambah Rekening</button></div>` : rows.map(({ acc, bal }) => {
           const pct = positiveBase > 0 ? Math.max(0, bal) / positiveBase * 100 : 0;
           return `
-          <div class="account-row" data-id="${acc.id}">
-            <div class="account-icon" style="background:${acc.color}22;color:${acc.color}">${acc.icon}</div>
-            <div class="tx-main">
-              <div class="tx-title">${acc.name}</div>
-              <div class="tx-sub">${this.typeLabel(acc.type)}</div>
-              <div class="bar-track" style="margin-top:6px"><div class="bar-fill" style="width:${pct.toFixed(1)}%;background:${acc.color}"></div></div>
+          <div class="credit-card-acc" data-id="${acc.id}" style="background:linear-gradient(135deg, ${acc.color}, color-mix(in srgb, ${acc.color} 55%, #0f172a))">
+            <div class="cc-blob"></div>
+            <div class="cc-top">
+              <span class="cc-type">${this.typeLabel(acc.type)}</span>
+              <span class="cc-icon">${acc.icon}</span>
             </div>
-            <div class="debt-amt">
-              <div class="tx-amount ${bal < 0 ? 'amt-out' : ''}">${formatMoney(bal)}</div>
-              <button type="button" class="link-btn correct-btn" data-id="${acc.id}">⚖️ Koreksi Saldo</button>
+            <div class="cc-mid">
+              <span class="cc-balance-label">Saldo${total ? ` · ${pct.toFixed(0)}% dari total` : ''}</span>
+              <strong class="cc-balance">${formatMoney(bal)}</strong>
+            </div>
+            <div class="cc-footer">
+              <span class="cc-name">${acc.name}</span>
+              <button type="button" class="cc-correct-btn correct-btn" data-id="${acc.id}">⚖️ Koreksi</button>
             </div>
           </div>`;
         }).join('')}
@@ -55,7 +58,7 @@ const PageRekening = {
     `;
 
     container.querySelector('#btnAddAccount').onclick = () => this.openForm();
-    container.querySelectorAll('.account-row').forEach(row => {
+    container.querySelectorAll('.credit-card-acc').forEach(row => {
       row.addEventListener('click', () => this.openForm(Number(row.dataset.id)));
     });
     container.querySelectorAll('.correct-btn').forEach(btn => {

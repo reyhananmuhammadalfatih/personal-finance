@@ -6,7 +6,12 @@ const ICONS = {
   lainnya: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>`,
 };
 
-const APP_LOGO_SVG = `<svg viewBox="0 0 28 28" width="26" height="26"><defs><linearGradient id="logoGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#8b5cf6"/></linearGradient></defs><rect x="2" y="6" width="24" height="16" rx="4.5" fill="url(#logoGrad)"/><rect x="2" y="10" width="24" height="3.4" fill="#ffffff" opacity="0.9"/><rect x="6" y="15" width="6.5" height="4.6" rx="1.3" fill="#ffffff" opacity="0.9"/></svg>`;
+const ICON_HAMBURGER = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`;
+const ICON_BELL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
+
+const PAGE_SUBTITLE = {
+  transaksi: 'Overview', rekening: 'Rekening', rekap: 'Laporan', investasi: 'Portofolio', lainnya: 'Menu',
+};
 
 const NAV_ITEMS = [
   { route: 'transaksi', icon: ICONS.transaksi, label: 'Transaksi', page: null },
@@ -39,11 +44,13 @@ const PAGE_MAP = {
 
 const App = {
   currentRoute: 'transaksi',
+  nickname: 'Keluarga',
 
   async init() {
     await openDatabase();
     await seedDefaultData();
     CURRENCY_PREFIX = await Settings.get('currencyPrefix', 'Rp');
+    this.nickname = await Settings.get('nickname', 'Keluarga');
     await this.applyAppearance();
     this.renderNav();
     const startRoute = (location.hash || '#transaksi').replace('#', '');
@@ -54,6 +61,14 @@ const App = {
       const r = location.hash.replace('#', '');
       if (PAGE_MAP[r]) this.navigate(r, true);
     });
+    window.addEventListener('resize', () => this.syncNavMetrics());
+  },
+
+  syncNavMetrics() {
+    const nav = document.getElementById('bottomNav');
+    if (!nav || nav.offsetWidth === 0) return;
+    const colWidth = (nav.offsetWidth - 12) / NAV_ITEMS.length;
+    nav.style.setProperty('--col-width', `${colWidth}px`);
   },
 
   async applyAppearance() {
@@ -74,6 +89,7 @@ const App = {
     nav.querySelectorAll('.nav-btn').forEach(btn => {
       btn.addEventListener('click', () => this.navigate(btn.dataset.route));
     });
+    this.syncNavMetrics();
   },
 
   navigate(route, skipHash) {
@@ -84,30 +100,106 @@ const App = {
     const nav = document.getElementById('bottomNav');
     const activeIndex = NAV_ITEMS.findIndex(i => i.route === route || (SUB_ROUTES[route] && i.route === 'lainnya'));
     if (activeIndex >= 0) nav.style.setProperty('--active-index', activeIndex);
-    document.querySelectorAll('#bottomNav .nav-btn').forEach((btn, i) => {
-      const inLainnya = SUB_ROUTES[route] && btn.dataset.route === 'lainnya';
+    document.querySelectorAll('#bottomNav .nav-btn').forEach((btn) => {
+      const inLainnya = !!(SUB_ROUTES[route] && btn.dataset.route === 'lainnya');
       const isActive = btn.dataset.route === route || inLainnya;
       btn.classList.toggle('active', isActive);
-      if (isActive) {
-        btn.classList.remove('pop');
-        void btn.offsetWidth;
-        btn.classList.add('pop');
-      }
     });
 
-    const header = document.getElementById('topBar');
-    if (SUB_ROUTES[route]) {
-      header.innerHTML = `<button class="icon-btn" id="backBtn">←</button><h1>${SUB_ROUTES[route].title}</h1>`;
-      header.querySelector('#backBtn').onclick = () => this.navigate('lainnya');
-    } else {
-      header.innerHTML = `<h1 class="brand">${APP_LOGO_SVG}<span>Keuangan Keluarga</span></h1>`;
-    }
+    this.renderHeader(route);
 
     document.getElementById('fab').style.display = (route === 'transaksi') ? '' : 'none';
 
     const container = document.getElementById('pageContent');
     container.scrollTop = 0;
     PAGE_MAP[route].render(container);
+  },
+
+  renderHeader(route) {
+    const header = document.getElementById('topBar');
+    if (SUB_ROUTES[route]) {
+      header.className = 'top-bar';
+      header.innerHTML = `<button class="icon-btn" id="backBtn">←</button><h1>${SUB_ROUTES[route].title}</h1>`;
+      header.querySelector('#backBtn').onclick = () => this.navigate('lainnya');
+      return;
+    }
+    header.className = 'top-bar top-bar-home';
+    const initial = (this.nickname || 'K').trim().charAt(0).toUpperCase() || 'K';
+    header.innerHTML = `
+      <button class="header-icon-btn" id="hamburgerBtn" aria-label="Menu">${ICON_HAMBURGER}</button>
+      <div class="header-greeting">
+        <strong>Halo, ${this.nickname}</strong>
+        <span>${PAGE_SUBTITLE[route] || ''}</span>
+      </div>
+      <div class="header-actions">
+        <button class="header-icon-btn" id="bellBtn" aria-label="Notifikasi">${ICON_BELL}<span class="notif-dot" id="notifDot" hidden></span></button>
+        <button class="header-avatar" id="avatarBtn" aria-label="Setting">${initial}</button>
+      </div>
+    `;
+    header.querySelector('#hamburgerBtn').onclick = () => this.navigate('lainnya');
+    header.querySelector('#bellBtn').onclick = () => this.openNotifications();
+    header.querySelector('#avatarBtn').onclick = () => this.navigate('setting');
+    this.refreshNotifDot();
+  },
+
+  async getNotifications() {
+    const list = [];
+    const today = todayISO();
+    const debts = await DB.getAll('debts');
+    debts.filter(d => d.status === 'belum' && d.dueDate && d.dueDate < today).forEach(d => {
+      const remaining = d.amount - (d.paid || 0);
+      list.push({
+        icon: '⏰',
+        title: `${d.type === 'hutang' ? 'Hutang' : 'Piutang'} jatuh tempo`,
+        desc: `${d.person} · ${formatMoney(remaining)}`,
+        route: 'hutang',
+      });
+    });
+
+    const curMonth = currentMonthKey();
+    const budgets = (await DB.getAll('budgets')).filter(b => b.month === curMonth);
+    if (budgets.length) {
+      const categories = await DB.getAll('categories');
+      const txs = (await DB.getAll('transactions')).filter(t => t.type === 'expense' && monthKeyOf(t.date) === curMonth);
+      const spentByCat = {};
+      txs.forEach(t => { spentByCat[t.categoryId] = (spentByCat[t.categoryId] || 0) + t.amount; });
+      budgets.forEach(b => {
+        const spent = spentByCat[b.categoryId] || 0;
+        if (spent > b.amount) {
+          const cat = categories.find(c => c.id === b.categoryId);
+          list.push({
+            icon: '⚠️',
+            title: 'Anggaran terlampaui',
+            desc: `${cat ? cat.name : '-'} · ${formatMoney(spent)} / ${formatMoney(b.amount)}`,
+            route: 'anggaran',
+          });
+        }
+      });
+    }
+    return list;
+  },
+
+  async refreshNotifDot() {
+    const list = await this.getNotifications();
+    const dot = document.getElementById('notifDot');
+    if (dot) dot.hidden = list.length === 0;
+  },
+
+  async openNotifications() {
+    const list = await this.getNotifications();
+    const html = list.length === 0
+      ? `<div class="empty-state"><span class="empty-icon">🔔</span>Tidak ada notifikasi baru.<br>Semua hutang &amp; anggaran dalam kendali.</div>`
+      : `<div class="menu-list">${list.map(n => `
+          <div class="menu-row notif-row" data-route="${n.route}">
+            <div class="tx-icon">${n.icon}</div>
+            <div class="tx-main"><div class="tx-title">${n.title}</div><div class="tx-sub">${n.desc}</div></div>
+            <div class="chev">›</div>
+          </div>`).join('')}</div>`;
+    const sheet = Sheet.open(html, { title: 'Notifikasi' });
+    const body = sheet.querySelector('.sheet-body');
+    body.querySelectorAll('.notif-row').forEach(row => {
+      row.addEventListener('click', () => { sheet.close(); this.navigate(row.dataset.route); });
+    });
   },
 
   refreshCurrentPage() {

@@ -100,7 +100,7 @@ const PageBackup = {
     container.querySelector('#btnWipe').onclick = async () => {
       const ok = await confirmDialog('Hapus SEMUA data aplikasi secara permanen? Sebaiknya backup dulu sebelum lanjut.', 'Hapus Semua', 'danger');
       if (!ok) return;
-      const stores = ['accounts', 'categories', 'subcategories', 'transactions', 'budgets', 'debts'];
+      const stores = ['accounts', 'categories', 'subcategories', 'transactions', 'budgets', 'debts', 'investments'];
       for (const s of stores) await DB.clear(s);
       await seedDefaultData();
       toast('Semua data telah dihapus');

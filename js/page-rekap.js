@@ -49,6 +49,30 @@ const PageRekap = {
     return { start: `${mk}-01`, end: `${mk}-${String(lastDay).padStart(2, '0')}`, label: formatMonthLabel(mk) };
   },
 
+  computeHealth(allTxs) {
+    const curMonth = currentMonthKey();
+    const prevMonth = shiftMonthKey(curMonth, -1);
+    const sum = (mk, type) => allTxs.filter(t => t.type === type && monthKeyOf(t.date) === mk).reduce((s, t) => s + t.amount, 0);
+    const income = sum(curMonth, 'income');
+    const expense = sum(curMonth, 'expense');
+    const prevIncome = sum(prevMonth, 'income');
+    const prevExpense = sum(prevMonth, 'expense');
+    const net = income - expense;
+    const savingsRate = income > 0 ? net / income : (net >= 0 ? 0 : -1);
+    const score = Math.max(0, Math.min(100, Math.round(50 + savingsRate * 50)));
+
+    let status = 'Waspada', color = 'var(--expense)';
+    if (score >= 80) { status = 'Sangat Baik'; color = 'var(--income)'; }
+    else if (score >= 60) { status = 'Baik'; color = 'var(--income)'; }
+    else if (score >= 40) { status = 'Cukup'; color = '#f59e0b'; }
+
+    const incomeStatus = !prevIncome ? 'Baru' : (income >= prevIncome ? 'Meningkat' : 'Menurun');
+    const expenseStatus = !prevExpense ? 'Baru' : (expense <= prevExpense ? 'Terkendali' : 'Meningkat');
+    const savingsStatus = net < 0 ? 'Waspada' : (savingsRate >= 0.2 ? 'Sangat Baik' : 'Baik');
+
+    return { score, status, color, income, expense, incomeStatus, expenseStatus, savingsStatus, curMonth };
+  },
+
   async render(container) {
     const range = this.getRange();
     const allTxs = await DB.getAll('transactions');
@@ -56,6 +80,14 @@ const PageRekap = {
     const categories = await DB.getAll('categories');
     const catMap = Object.fromEntries(categories.map(c => [c.id, c]));
     const groups = (await DB.getAll('budgetGroups')).sort((a, b) => a.order - b.order);
+    const health = this.computeHealth(allTxs);
+
+    const trendMonths = [];
+    for (let i = 5; i >= 0; i--) trendMonths.push(shiftMonthKey(currentMonthKey(), -i));
+    const trendIncome = trendMonths.map(mk => allTxs.filter(t => t.type === 'income' && monthKeyOf(t.date) === mk).reduce((s, t) => s + t.amount, 0));
+    const trendExpense = trendMonths.map(mk => allTxs.filter(t => t.type === 'expense' && monthKeyOf(t.date) === mk).reduce((s, t) => s + t.amount, 0));
+    const trendLabels = trendMonths.map(mk => MONTHS_SHORT_ID[Number(mk.split('-')[1]) - 1]);
+    const maxHealthBar = Math.max(health.income, health.expense, 1);
 
     const income = txs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
     const expense = txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
@@ -92,6 +124,44 @@ const PageRekap = {
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
       </div>
+      <div class="health-card">
+        <h4 class="section-title" style="margin-top:0">Cash Flow Health · ${formatMonthLabel(health.curMonth)}</h4>
+        ${buildGaugeHtml(health.score, health.color, health.status)}
+        <div class="health-badges">
+          <div class="health-badge">
+            <div class="health-badge-icon">💰</div>
+            <span class="health-badge-label">Pemasukan</span>
+            <span class="health-badge-value" style="color:${health.incomeStatus === 'Menurun' ? 'var(--expense)' : 'var(--income)'}">${health.incomeStatus}</span>
+          </div>
+          <div class="health-badge">
+            <div class="health-badge-icon">🧾</div>
+            <span class="health-badge-label">Pengeluaran</span>
+            <span class="health-badge-value" style="color:${health.expenseStatus === 'Meningkat' ? 'var(--expense)' : 'var(--income)'}">${health.expenseStatus}</span>
+          </div>
+          <div class="health-badge">
+            <div class="health-badge-icon">🐷</div>
+            <span class="health-badge-label">Tabungan</span>
+            <span class="health-badge-value" style="color:${health.savingsStatus === 'Waspada' ? 'var(--expense)' : 'var(--income)'}">${health.savingsStatus}</span>
+          </div>
+        </div>
+        <div class="health-compare-row">
+          <span class="hc-label">Pemasukan</span>
+          <div class="hc-bar-track"><div class="hc-bar-fill" style="width:${(health.income / maxHealthBar * 100).toFixed(1)}%;background:var(--income)"></div></div>
+          <span class="hc-value">${formatMoney(health.income)}</span>
+        </div>
+        <div class="health-compare-row">
+          <span class="hc-label">Pengeluaran</span>
+          <div class="hc-bar-track"><div class="hc-bar-fill" style="width:${(health.expense / maxHealthBar * 100).toFixed(1)}%;background:var(--expense)"></div></div>
+          <span class="hc-value">${formatMoney(health.expense)}</span>
+        </div>
+      </div>
+
+      <h4 class="section-title">Tren 6 Bulan Terakhir</h4>
+      ${buildTrendChartHtml(trendLabels, [
+        { name: 'Pemasukan', color: 'var(--income)', values: trendIncome, area: true },
+        { name: 'Pengeluaran', color: 'var(--expense)', values: trendExpense },
+      ])}
+
       <div class="summary-row triple">
         <div class="summary-card income"><span>Masuk</span><strong>${formatMoney(income)}</strong></div>
         <div class="summary-card expense"><span>Keluar</span><strong>${formatMoney(expense)}</strong></div>

@@ -12,11 +12,19 @@ const PageSetting = {
     const theme = await Settings.get('theme', 'blue');
     const mode = await Settings.get('mode', 'light');
     const prefix = await Settings.get('currencyPrefix', 'Rp');
+    const nickname = await Settings.get('nickname', 'Keluarga');
     const demoCounts = await countDemoData();
     const totalDemo = Object.values(demoCounts).reduce((s, n) => s + n, 0);
 
     container.innerHTML = `
       <div class="page-head"><h2>Setting</h2></div>
+
+      <div class="setting-section">
+        <h4>Nama Panggilan</h4>
+        <p class="muted">Ditampilkan sebagai sapaan di halaman utama, cth: "Halo, ${nickname}".</p>
+        <div class="field"><input type="text" id="fNickname" value="${nickname}" maxlength="20" placeholder="cth: Budi, Keluarga Santoso"></div>
+        <button class="btn primary small" id="btnSaveNickname">Simpan</button>
+      </div>
 
       <div class="setting-section">
         <h4>Mode Tampilan</h4>
@@ -83,6 +91,15 @@ const PageSetting = {
     };
 
     container.querySelector('#btnCheckUpdate').onclick = () => App.checkForUpdate(true);
+
+    container.querySelector('#btnSaveNickname').onclick = async () => {
+      const val = container.querySelector('#fNickname').value.trim() || 'Keluarga';
+      await Settings.set('nickname', val);
+      App.nickname = val;
+      App.renderHeader(App.currentRoute);
+      toast('Nama panggilan disimpan');
+      this.render(container);
+    };
 
     container.querySelector('#btnLoadDemo').onclick = async () => {
       const ok = await confirmDialog('Muat data demo? Data demo yang sudah ada akan diganti dengan set baru. Data asli Anda tidak akan tersentuh.', 'Muat Data Demo', 'primary');

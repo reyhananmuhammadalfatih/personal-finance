@@ -166,12 +166,26 @@ function attachAutocomplete(input, getSuggestions, onSelect) {
 function deltaBadge(current, previous, goodDirection) {
   if (!previous) return '';
   const diff = current - previous;
-  if (diff === 0) return `<small class="delta">= bulan lalu</small>`;
+  if (diff === 0) return `<div class="delta-pill"><span class="delta-pill-text">= bulan lalu</span></div>`;
   const pct = Math.abs(diff / previous * 100);
   const isUp = diff > 0;
   const isGood = goodDirection === 'up' ? isUp : !isUp;
-  const arrow = isUp ? '▲' : '▼';
-  return `<small class="delta ${isGood ? 'up' : 'down'}">${arrow} ${pct.toFixed(0)}% vs bulan lalu</small>`;
+  return `<div class="delta-pill">
+    <span class="delta-pill-icon ${isGood ? 'up' : 'down'}">${isUp ? '↑' : '↓'}</span>
+    <span class="delta-pill-text">${pct.toFixed(1)}% dari bulan lalu</span>
+  </div>`;
+}
+
+/* Overview-style summary card used on the home/report screens: optional icon
+   chip, label, big value, optional delta pill underneath. */
+function summaryCardHtml({ icon, iconBg, label, value, cls, delta }) {
+  return `
+    <div class="summary-card ${cls || ''}">
+      ${icon ? `<div class="summary-card-icon" style="background:${iconBg || 'var(--accent-light)'}">${icon}</div>` : ''}
+      <span>${label}</span>
+      <strong>${value}</strong>
+      ${delta || ''}
+    </div>`;
 }
 
 /* rows: [{label, amount, color}], sorted desc. Groups anything past the top 5
@@ -216,6 +230,61 @@ function progressRingHtml(pct, color) {
   return `
     <div class="ring" style="background: conic-gradient(${color} ${clamped}%, var(--border) ${clamped}% 100%)">
       <div class="ring-inner">${pct.toFixed(0)}%</div>
+    </div>`;
+}
+
+/* Half-circle gauge (SVG arc), e.g. for a 0-100 financial health score. */
+function buildGaugeHtml(score, color, label) {
+  const clamped = Math.max(0, Math.min(100, score));
+  const r = 80;
+  const circumference = Math.PI * r;
+  const filled = (clamped / 100) * circumference;
+  return `
+    <div class="gauge-wrap">
+      <svg viewBox="0 0 200 110" class="gauge-svg">
+        <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="var(--border)" stroke-width="16" stroke-linecap="round"/>
+        <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="${color}" stroke-width="16" stroke-linecap="round"
+          stroke-dasharray="${filled.toFixed(1)} ${circumference.toFixed(1)}"/>
+      </svg>
+      <div class="gauge-center">
+        <strong>${Math.round(clamped)}</strong><small>/100</small>
+        <span class="gauge-label" style="color:${color}">${label}</span>
+      </div>
+    </div>`;
+}
+
+/* Multi-series line/area trend chart. labels: [string]; series: [{name, color, values:[number], area}].
+   Set `area:true` on at most one series (usually the primary one) for a gradient fill under the line. */
+function buildTrendChartHtml(labels, series) {
+  if (!labels.length || !series.length) return '';
+  const W = 300, H = 130, padX = 14, padY = 16;
+  const allValues = series.flatMap(s => s.values);
+  const max = Math.max(...allValues, 1);
+  const min = Math.min(...allValues, 0);
+  const range = (max - min) || 1;
+  const stepX = labels.length > 1 ? (W - padX * 2) / (labels.length - 1) : 0;
+  const toY = (v) => H - padY - ((v - min) / range) * (H - padY * 2);
+
+  const seriesHtml = series.map(s => {
+    const coords = s.values.map((v, i) => ({ x: padX + i * stepX, y: toY(v) }));
+    const linePath = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)} ` + coords.slice(1).map(c => `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
+    const gradId = 'trendGrad' + Math.random().toString(36).slice(2, 9);
+    const areaHtml = s.area ? `
+      <defs><linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${s.color}" stop-opacity="0.32"/>
+        <stop offset="100%" stop-color="${s.color}" stop-opacity="0"/>
+      </linearGradient></defs>
+      <path d="${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${H - padY} L ${coords[0].x.toFixed(1)} ${H - padY} Z" fill="url(#${gradId})" stroke="none"/>
+    ` : '';
+    const dots = coords.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3" fill="${s.color}"/>`).join('');
+    return `${areaHtml}<path d="${linePath}" fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>${dots}`;
+  }).join('');
+
+  return `
+    <div class="trend-chart">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="trend-svg">${seriesHtml}</svg>
+      <div class="trend-labels">${labels.map(l => `<span>${l}</span>`).join('')}</div>
+      ${series.length > 1 ? `<div class="trend-legend">${series.map(s => `<span class="trend-legend-item"><span class="trend-legend-dot" style="background:${s.color}"></span>${s.name}</span>`).join('')}</div>` : ''}
     </div>`;
 }
 

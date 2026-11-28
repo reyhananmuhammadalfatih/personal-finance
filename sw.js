@@ -1,7 +1,7 @@
 /* Bump CACHE_VERSION on every release. This only replaces cached app files
    (HTML/CSS/JS) — it never touches IndexedDB, so transaction data always survives
    an update. Users never need to clear browser/site data to get the new version. */
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v8';
 const CACHE_NAME = `keuangan-app-${CACHE_VERSION}`;
 
 const APP_SHELL = [
